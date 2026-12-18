@@ -139,6 +139,7 @@ interface NodeData extends Record<string, unknown> {
   itemCount?: number
   attachmentCount?: number
   fileNames?: string[]
+  gated?: boolean
   ownsOutput?: boolean
   outputBelow?: boolean
   localTool?: boolean
@@ -262,6 +263,7 @@ export function buildFlowNodes(
       itemCount: node.type === 'input' ? visibleInputItems(node).length : undefined,
       attachmentCount: node.type === 'input' ? visibleInputItems(node).filter((item) => item.mode === 'attachment').length : undefined,
       fileNames: node.type === 'output' ? actions.artifacts?.[id]?.files !== undefined ? resultFiles(node, actions.artifacts[id]).map(file => file.name) : runtime[id]?.fileNames : undefined,
+      gated: node.type === 'agent' && Boolean(node.approval),
       ownsOutput: node.type === 'agent' ? Boolean(ownedOutputEntry(graph, id)) : undefined,
       outputBelow: outputIsBelow(graph, node.type === 'output' ? node.ownerAgentId : id),
       localTool: node.type === 'agent' ? node.provider.startsWith('agent-tool:') : undefined,
@@ -378,7 +380,7 @@ function FlowNodeCard({ id, data, selected }: NodeProps<AppNode>) {
   if (data.kind === 'output') return <div className={`flow-node flow-output-node ${selected ? 'is-selected' : ''} is-${data.status}`} data-flow-node-id={id} data-flow-node-kind="output" aria-label={`${data.name} · ${t("Result")}`}><Handle id="owner" type="target" position={data.outputBelow ? Position.Top : Position.Left} className="node-handle node-handle--owner" isConnectable={false} /><div className="flow-output-node__icon"><FolderOpen size={16} /></div><div className="flow-output-node__text"><strong>{data.fileNames?.length === 1 ? data.fileNames[0] : data.fileNames?.length ? t("{0} output files", [data.fileNames.length]) : data.name}</strong>{data.fileNames?.length ? <span>{data.fileNames.join(' · ')}</span> : data.artifactVersion ? <span>{data.fileRows ? t("No files yet") : t("Markdown output")} · v{data.artifactVersion}</span> : <span>{t("Waiting to run")}</span>}</div><div className="flow-output-node__actions">{data.onOpenOutput ? <button className="flow-node__quick-save nodrag nopan" type="button" aria-label={t("Open {0}", [data.name])} title={t("Open output")} onClick={(event) => { event.stopPropagation(); data.onOpenOutput?.() }}><FileText size={14} /></button> : null}{data.onRevealOutput ? <RevealOutputButton name={data.name} onReveal={data.onRevealOutput} /> : null}<StatusMark status={data.status} /></div>{fileList}<Handle type="source" position={Position.Right} className="node-handle" /></div>
   return <div className={`flow-node ${selected ? 'is-selected' : ''} is-${data.status}`} data-flow-node-id={id} data-flow-node-kind={data.kind} aria-label={`${data.name} · ${data.kind === "agent" ? "Agent" : t("Input")} · ${runtimeStatusLabel(data.status)}`}>
     {data.kind === 'agent' ? <Handle type="target" position={Position.Left} className="node-handle" /> : null}
-    <div className="flow-node__topline">{data.kind === 'agent' ? <ModelLogo providerId={data.provider ?? 'fake'} modelId={data.model} name={currentProvider?.label ?? data.name} size={27} /> : <span className="node-kind node-kind--input"><FileText size={14} /></span>}<div className="flow-node__top-actions">{data.onRevealOutput ? <RevealOutputButton name={data.name} onReveal={data.onRevealOutput} /> : null}{data.onSave ? <button className="flow-node__quick-save nodrag nopan" type="button" aria-label={t("Quick-save {0}", [data.name])} title={t("Save to Agent library")} onClick={(event) => { event.stopPropagation(); data.onSave?.() }}><Save size={14} /></button> : null}<StatusMark status={data.status} /></div></div>
+    <div className="flow-node__topline">{data.kind === 'agent' ? <ModelLogo providerId={data.provider ?? 'fake'} modelId={data.model} name={currentProvider?.label ?? data.name} size={27} /> : <span className="node-kind node-kind--input"><FileText size={14} /></span>}<div className="flow-node__top-actions">{data.gated && <span title={t("Approval gate")} aria-label={t("Approval gate")}>◆</span>}{data.onRevealOutput ? <RevealOutputButton name={data.name} onReveal={data.onRevealOutput} /> : null}{data.onSave ? <button className="flow-node__quick-save nodrag nopan" type="button" aria-label={t("Quick-save {0}", [data.name])} title={t("Save to Agent library")} onClick={(event) => { event.stopPropagation(); data.onSave?.() }}><Save size={14} /></button> : null}<StatusMark status={data.status} /></div></div>
     <CardNameField value={data.name} onCommit={(name) => data.onUpdate({ name, nameCustomized: true })} />
     {data.kind === 'agent' ? <div className="flow-node__model nodrag nopan"><ProviderSelect ariaLabel={t('{0} provider', [data.name])} value={data.provider} leadingIcon={<ModelLogo providerId={data.provider ?? 'fake'} modelId={data.model} size={16} />} options={availableProviders.map((item) => ({ value: item.provider, label: `${item.label}${item.configured ? '' : t(" · Not configured")}`, icon: <ModelLogo providerId={item.provider} modelId={item.models[0]} name={item.label} size={18} /> }))} onChange={(provider) => { const model = availableProviders.find((item) => item.provider === provider)?.models[0] ?? data.model; data.onUpdate({ provider, model }) }} /><ModelSelect providerId={data.provider ?? ''} providerName={currentProvider?.label} ariaLabel={t('{0} model', [data.name])} value={data.model} leadingIcon={<ModelLogo providerId={data.provider ?? 'fake'} modelId={data.model} size={16} />} options={modelOptions(data.provider, data.model, availableProviders, data.includeCurrentModels).map((model) => ({ value: model, label: model === '@tool-default' ? t("Tool default model") : model, icon: <ModelLogo providerId={data.provider ?? 'fake'} modelId={model} size={18} /> }))} onChange={(model) => data.onUpdate({ model })} /></div> : <div className="flow-node__meta">{data.itemCount} {t("input items")}{data.attachmentCount ? t(" · {0} attachments", [data.attachmentCount]) : ''}</div>}
     {data.kind === 'input' ? fileList : null}
@@ -924,6 +926,12 @@ export function Inspector(props: InspectorProps) {
     </aside>
   }
   const providerOption = availableProviders.find((item) => item.provider === node.provider)
+  const reviewers = node.approval?.reviewers ?? []
+  const human = node.approval?.human ?? false
+  const upstream = graph.links.filter(link => link.targetId === nodeId).flatMap(linkSourceIds)
+    .filter(id => graph.nodes[id]?.type !== 'input')
+  const setGate = (human: boolean, reviewers: string[]) =>
+    updateNode({ ...node, approval: human || reviewers.length ? { human, reviewers } : undefined })
   const providerSubtitle = providerOption?.connector === 'agent-tool'
     ? t("{0} · Local Agent tool", [providerOption.label])
     : providerOption?.connector === 'subscription'
@@ -938,6 +946,18 @@ export function Inspector(props: InspectorProps) {
     </div>
     <button className="section-action" type="button" disabled={running || !library.ready} onClick={() => { void library.saveAgent(node).then(() => setNotice({ message: t("“{0}” saved to Agent library", [node.name]), tone: 'success' })).catch((error) => setNotice({ message: String(error), tone: 'error' })) }}><Save size={14} />{t("Save to Agent library")}</button></div>
     <CollapsibleSection sectionKey="agent-identity" title={t("Identity and model")}><AgentIdentityFields includeCurrentModels={includeCurrentModels} node={node} disabled={running} onChange={updateNode} providerModels={availableProviders} /></CollapsibleSection>
+    <CollapsibleSection sectionKey="agent-approval" title={t("Approval gate")} defaultOpen={Boolean(node.approval)}>
+      <div className="approval-options">
+        <label><input type="checkbox" disabled={running || historyViewing} checked={human}
+          onChange={event => setGate(event.target.checked, reviewers)} />{t("Ask me before running")}</label>
+        {(upstream.length > 0 || reviewers.length > 0) && <small>{t("Require PASS on the first line")}</small>}
+        {[...new Set([...upstream, ...reviewers])].map(id => <label key={id}>
+          <input type="checkbox" disabled={running || historyViewing} checked={reviewers.includes(id)}
+            onChange={event => setGate(human, event.target.checked ? [...reviewers, id] : reviewers.filter(key => key !== id))} />
+          {upstream.includes(id) ? graph.nodes[id]?.name : t("Missing source: {0}", [id])}
+        </label>)}
+      </div>
+    </CollapsibleSection>
     <CollapsibleSection sectionKey="agent-prompts" title={t("Prompts")}><AgentPromptFields node={node} disabled={running} onChange={updateNode} /></CollapsibleSection>
     {providerOption?.connector === 'agent-tool' ? <CollapsibleSection sectionKey="agent-output-files" title={t("Specified output")}><AgentOutputFields outputEntry={ownedOutputEntry(graph, nodeId)} disabled={running} onUpdateGraph={onUpdateGraph} /></CollapsibleSection> : null}
     {providerOption?.connector === 'model' ? <CollapsibleSection sectionKey="agent-advanced" title={t("Advanced parameters")} defaultOpen={false}><AgentAdvancedFields key={nodeId} node={node} disabled={running} onChange={updateNode} /></CollapsibleSection> : null}

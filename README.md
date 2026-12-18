@@ -71,6 +71,12 @@ npm ci
 npm run dev
 ```
 
+### Approval gates
+
+Select the agent that should wait and open **Approval gate**. Choose any directly connected reviewers, enable **Ask me before running**, or combine both. Ask each reviewer to write `PASS` alone on the first line when satisfied and explain its findings below. For a result folder, use one visible text file.
+
+All selected reviewers must pass before the desktop asks for a decision. A missing reviewer, a different verdict or a rejection stops the run. Rerunning the agent checks the selected input versions again and requires fresh human approval when enabled. Host mode rejects gated flows. Use a gate-aware runner for these projects, as older versions may ignore the setting.
+
 ## AI-native skill
 
 The [AgentFlow skill](skills/agentflow/SKILL.md) brings Flow creation and execution into Codex and Claude Code. Describe the outcome, and your coding agent builds the graph and runs each role with its current model and tools:

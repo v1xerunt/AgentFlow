@@ -10823,6 +10823,18 @@ var {
 
 // ../../packages/core/src/localization/messages.ts
 var zhMessages = {
+  "Approval blocked. Expected PASS from {0}": "\u5BA1\u6279\u672A\u901A\u8FC7\u3002\u9700\u8981 {0} \u8FD4\u56DE PASS",
+  "Human approval is unavailable": "\u65E0\u6CD5\u8FDB\u884C\u4EBA\u5DE5\u5BA1\u6279",
+  "Waiting for approval": "\u7B49\u5F85\u5BA1\u6279",
+  "Approval declined for {0}": "\u5DF2\u62D2\u7EDD\u8FD0\u884C {0}",
+  "Approval granted for {0}": "\u5DF2\u5141\u8BB8\u8FD0\u884C {0}",
+  "Approval gate": "\u5BA1\u6279\u6761\u4EF6",
+  "Ask me before running": "\u8FD0\u884C\u524D\u8BE2\u95EE\u6211",
+  "Require PASS on the first line": "\u8981\u6C42\u9996\u884C\u4E3A PASS",
+  "Allow {0} to run?": "\u5141\u8BB8\u8FD0\u884C {0} \u5417\uFF1F",
+  "Approve once": "\u4EC5\u672C\u6B21\u5141\u8BB8",
+  "Reject": "\u62D2\u7EDD",
+  "Missing source: {0}": "\u6765\u6E90\u7F3A\u5931\uFF1A{0}",
   "App updates": "\u5E94\u7528\u66F4\u65B0",
   "Version checks and automatic updates": "\u7248\u672C\u68C0\u6D4B\u4E0E\u81EA\u52A8\u66F4\u65B0",
   "Get new versions from the official GitHub release.": "\u4ECE\u5B98\u65B9 GitHub Release \u83B7\u53D6\u65B0\u7248\u672C\u3002",
@@ -16334,6 +16346,10 @@ var agentNodeSchema = external_exports.object({
   type: external_exports.literal("agent"),
   name: external_exports.string().min(1),
   nameCustomized: external_exports.boolean().optional(),
+  approval: external_exports.object({
+    reviewers: external_exports.array(external_exports.string().min(1)).default([]),
+    human: external_exports.boolean().default(false)
+  }).refine((value) => value.human || value.reviewers.length > 0, "Choose at least one approval requirement").optional(),
   provider: external_exports.string().min(1),
   model: external_exports.string().min(1),
   parameters: agentParametersSchema.optional(),
@@ -17120,8 +17136,36 @@ function unsupportedArtifactFiles(graph, nodeId, artifactByNode) {
     return [file.name];
   });
 }
+async function checkApproval(graph, nodeId, node, artifacts, options, runId, emit) {
+  const gate = node.approval;
+  const inputs = new Map(dependenciesFor(graph, nodeId).map((id) => {
+    const source = graph.nodes[id];
+    const artifact = transferableArtifact(source, artifacts.get(id));
+    const text = source.type === "output" ? (artifact.files ?? []).map((file) => file.content ?? "").join("\n") : artifact.content;
+    return [id, { name: source.name, text, files: artifact.files }];
+  }));
+  for (const id of gate.reviewers) {
+    const input = inputs.get(id);
+    const source = graph.nodes[id];
+    if (!input || !source || source.type === "input" || source.type === "output" && (input.files?.length !== 1 || input.files[0]?.mode !== "text") || input.text.split(/\r?\n/, 1)[0]?.trim() !== "PASS") {
+      throw new Error(t("Approval blocked. Expected PASS from {0}", [input?.name ?? id]));
+    }
+  }
+  if (gate.human) {
+    if (!options.requestApproval) throw new Error(t("Human approval is unavailable"));
+    await emit({ type: "node.status", runId, nodeId, status: "paused", at: now(), message: t("Waiting for approval") });
+    const approved = await options.requestApproval({ nodeId, name: node.name, inputs: [...inputs.values()], signal: options.signal });
+    options.signal?.throwIfAborted();
+    if (approved !== true) throw new Error(t("Approval declined for {0}", [node.name]));
+  }
+  await emit({ type: "node.status", runId, nodeId, status: "waiting", at: now(), message: t("Approval granted for {0}", [node.name]) });
+}
 async function runNode(graph, runId, nodeId, node, artifactByNode, delayMs, emit, options) {
   options.signal?.throwIfAborted();
+  if (node.type === "agent" && node.approval) {
+    await checkApproval(graph, nodeId, node, artifactByNode, options, runId, emit);
+    options.signal?.throwIfAborted();
+  }
   await emit({
     type: "node.status",
     runId,
@@ -17210,6 +17254,7 @@ function validateHostGraph(value) {
   for (const [id, node] of Object.entries(graph.nodes)) {
     if (node.type === "output") throw new Error(`Output ${id}: host Agents return Markdown artifacts; describe deliverable files in their output prompts.`);
     if (node.type === "agent") {
+      if (node.approval) throw new Error("Host execution does not support approval gates.");
       if (node.provider !== "host" || node.model !== "inherit") throw new Error(`Agent ${id}: host execution requires provider: host and model: inherit.`);
       if (node.parameters && Object.keys(node.parameters).length) throw new Error(`Agent ${id}: model parameters are controlled by the host session.`);
       if (!node.prompts.system.content.trim() || !node.prompts.output.content.trim()) throw new Error(`Agent ${id}: supply system and output prompts.`);
@@ -17272,6 +17317,9 @@ function hostRunStatus(run) {
   };
 }
 function claimHostTask(run, taskId, at, requestedNodeId) {
+  if (Object.values(run.graph.nodes).some((node) => node.type === "agent" && node.approval)) {
+    throw new Error("Host execution does not support approval gates.");
+  }
   const ready = hostRunStatus(run).ready;
   const nodeId = requestedNodeId ?? ready[0];
   if (!nodeId) return null;

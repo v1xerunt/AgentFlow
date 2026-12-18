@@ -31,6 +31,7 @@ export function validateHostGraph(value: unknown): GraphDefinition {
   for (const [id, node] of Object.entries(graph.nodes)) {
     if (node.type === 'output') throw new Error(`Output ${id}: host Agents return Markdown artifacts; describe deliverable files in their output prompts.`)
     if (node.type === 'agent') {
+      if (node.approval) throw new Error('Host execution does not support approval gates.')
       if (node.provider !== 'host' || node.model !== 'inherit') throw new Error(`Agent ${id}: host execution requires provider: host and model: inherit.`)
       if (node.parameters && Object.keys(node.parameters).length) throw new Error(`Agent ${id}: model parameters are controlled by the host session.`)
       if (!node.prompts.system.content.trim() || !node.prompts.output.content.trim()) throw new Error(`Agent ${id}: supply system and output prompts.`)
@@ -87,6 +88,9 @@ export function hostRunStatus(run: HostRun) {
 }
 
 export function claimHostTask(run: HostRun, taskId: string, at: string, requestedNodeId?: string): { task: HostTask; invocation: ComposedInvocation } | null {
+  if (Object.values(run.graph.nodes).some(node => node.type === 'agent' && node.approval)) {
+    throw new Error('Host execution does not support approval gates.')
+  }
   const ready = hostRunStatus(run).ready
   const nodeId = requestedNodeId ?? ready[0]
   if (!nodeId) return null

@@ -1,3 +1,4 @@
+import { requestApproval } from './approval'
 import { localizeAppMessage } from '@agentflow/core/localization'
 import { localizeWorkspaceDefaults } from './workspace-language'
 import { flowAccessibilityLabels } from './flow-accessibility'
@@ -1438,6 +1439,7 @@ function WorkspaceEditor({ workspace, setWorkspace, saveStatus, onSaveNow, reque
       for (const [batchIndex, runGraphSnapshot] of batch.graphs.entries()) {
         const artifactVersions = Object.fromEntries(Object.keys(runGraphSnapshot.nodes).map((nodeId) => [nodeId, (versionCursor[nodeId] ?? 0) + 1]))
         const result = await executeGraph(runGraphSnapshot, {
+          requestApproval,
           delayMs: 0, signal: controller.signal, onEvent: applyEvent,
           resumeArtifacts: skipUnsupportedFiles ? pausedRun.current?.artifacts : undefined,
           artifactVersions,
@@ -1507,6 +1509,7 @@ function WorkspaceEditor({ workspace, setWorkspace, saveStatus, onSaveNow, reque
     setEvents([])
     try {
       const result = await executeGraph(graph, {
+        requestApproval,
         nodeIds: included,
         delayMs: 0,
         signal: controller.signal,

@@ -1,5 +1,17 @@
 /** English message keys and their Simplified Chinese translations. */
 export const zhMessages = {
+  "Approval blocked. Expected PASS from {0}": "审批未通过。需要 {0} 返回 PASS",
+  "Human approval is unavailable": "无法进行人工审批",
+  "Waiting for approval": "等待审批",
+  "Approval declined for {0}": "已拒绝运行 {0}",
+  "Approval granted for {0}": "已允许运行 {0}",
+  "Approval gate": "审批条件",
+  "Ask me before running": "运行前询问我",
+  "Require PASS on the first line": "要求首行为 PASS",
+  "Allow {0} to run?": "允许运行 {0} 吗？",
+  "Approve once": "仅本次允许",
+  "Reject": "拒绝",
+  "Missing source: {0}": "来源缺失：{0}",
   "App updates": "应用更新",
   "Version checks and automatic updates": "版本检测与自动更新",
   "Get new versions from the official GitHub release.": "从官方 GitHub Release 获取新版本。",

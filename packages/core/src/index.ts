@@ -73,7 +73,15 @@ export interface RunResult {
   blocked?: { nodeId: string; nodeName: string; files: string[] }
 }
 
+export interface ApprovalRequest {
+  nodeId: string
+  name: string
+  inputs: { name: string; text: string }[]
+  signal: AbortSignal
+}
+
 export interface RuntimeOptions {
+  requestApproval?: (request: ApprovalRequest) => Promise<boolean>
   nodeIds?: string[]
   modelTimeoutMs?: number
   delayMs?: number
@@ -370,6 +378,39 @@ function unsupportedArtifactFiles(graph: GraphDefinition, nodeId: string, artifa
   })
 }
 
+async function checkApproval(
+  graph: GraphDefinition, nodeId: string, node: AgentNodeDefinition,
+  artifacts: Map<string, Artifact>, options: RuntimeOptions, runId: string,
+  emit: (event: RuntimeEvent) => Promise<void>
+) {
+  const gate = node.approval!
+  const inputs = new Map(dependenciesFor(graph, nodeId).map(id => {
+    const source = graph.nodes[id]!
+    const artifact = transferableArtifact(source, artifacts.get(id)!)
+    const text = source.type === 'output'
+      ? (artifact.files ?? []).map(file => file.content ?? '').join('\n')
+      : artifact.content
+    return [id, { name: source.name, text, files: artifact.files }]
+  }))
+  for (const id of gate.reviewers) {
+    const input = inputs.get(id)
+    const source = graph.nodes[id]
+    if (!input || !source || source.type === 'input' ||
+        (source.type === 'output' && (input.files?.length !== 1 || input.files[0]?.mode !== 'text')) ||
+        input.text.split(/\r?\n/, 1)[0]?.trim() !== 'PASS') {
+      throw new Error(t("Approval blocked. Expected PASS from {0}", [input?.name ?? id]))
+    }
+  }
+  if (gate.human) {
+    if (!options.requestApproval) throw new Error(t("Human approval is unavailable"))
+    await emit({ type: 'node.status', runId, nodeId, status: 'paused', at: now(), message: t("Waiting for approval") })
+    const approved = await options.requestApproval({ nodeId, name: node.name, inputs: [...inputs.values()], signal: options.signal! })
+    options.signal?.throwIfAborted()
+    if (approved !== true) throw new Error(t("Approval declined for {0}", [node.name]))
+  }
+  await emit({ type: 'node.status', runId, nodeId, status: 'waiting', at: now(), message: t("Approval granted for {0}", [node.name]) })
+}
+
 async function runNode(
   graph: GraphDefinition,
   runId: string,
@@ -381,6 +422,10 @@ async function runNode(
   options: RuntimeOptions
 ) {
   options.signal?.throwIfAborted()
+  if (node.type === 'agent' && node.approval) {
+    await checkApproval(graph, nodeId, node, artifactByNode, options, runId, emit)
+    options.signal?.throwIfAborted()
+  }
   await emit({
     type: 'node.status',
     runId,

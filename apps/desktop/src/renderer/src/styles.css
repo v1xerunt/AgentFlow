@@ -5756,3 +5756,14 @@ select:focus-visible,
 .update-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 .update-actions button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border: 1px solid #d9ded3; border-radius: 8px; background: #fff; color: #344831; font: inherit; cursor: pointer; }
 .update-actions button:disabled { opacity: .5; cursor: default; }
+
+.approval-options { display: grid; gap: 10px; }
+.approval-options label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.approval-options input[type=checkbox] { width: auto; margin: 0; }
+.approval-dialog { width: min(460px, 85vw); max-height: 75vh; border: 1px solid var(--border); border-radius: 14px; padding: 22px; background: var(--surface); color: inherit; }
+.approval-dialog::backdrop { background: rgb(0 0 0 / 32%); }
+.approval-dialog h2 { font-size: 17px; margin: 0 0 16px; overflow-wrap: anywhere; }
+.approval-dialog summary { cursor: pointer; margin-block: 8px; }
+.approval-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35vh; overflow: auto; }
+.approval-dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.approval-dialog button { border: 1px solid currentColor; padding: 8px 14px; border-radius: 8px; }

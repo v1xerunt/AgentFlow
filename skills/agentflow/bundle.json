@@ -2,7 +2,7 @@
   "format": 1,
   "cli": {
     "file": "scripts/agentflow-runtime.mjs",
-    "sha256": "0c5a3fac3ee256ed481122e590109a47589297362b3c66a0027a9207e2cffee4"
+    "sha256": "636aa6408521f45c2a386abad3c14079f84222df05e32d7073468b49a219c873"
   },
   "files": {
     "agents/openai.yaml": "aa140c5c9d10dac5918de1eab77062ff8b84a58703cfe52f0cc77f539b132028",
@@ -17,7 +17,7 @@
     "references/execution-modes.md": "b9d28f43376aa3e245aa2ea332bb32c856c26478e89c02b2d0c73c42096cfa96",
     "references/flow-spec.md": "eafc5e8629399b5ceee938b1f15046129920809b1b603545e74743df89bdfdb2",
     "references/installation.md": "8061c7810c302dc0d2707caec484d40fb3461adc3f485faf78d915734de55824",
-    "scripts/agentflow-runtime.mjs": "0c5a3fac3ee256ed481122e590109a47589297362b3c66a0027a9207e2cffee4",
+    "scripts/agentflow-runtime.mjs": "636aa6408521f45c2a386abad3c14079f84222df05e32d7073468b49a219c873",
     "scripts/agentflow.mjs": "317dc7ff2cdc215661b8c1d97d3e3948417cc9eb0995ba4a57cb497108e1186c",
     "scripts/bundle-tools.mjs": "cf9ccc389a4b4fd033f943214e8b0a8e2e669f7d0daa58dd92886d3c26b44bf7",
     "scripts/setup.ps1": "f723cb2c833bca909d6341821f0855c02d9cb2181d7710b4750d3b6a5f26f8b0",

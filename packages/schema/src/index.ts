@@ -75,6 +75,10 @@ export const agentNodeSchema = z.object({
   type: z.literal('agent'),
   name: z.string().min(1),
   nameCustomized: z.boolean().optional(),
+  approval: z.object({
+    reviewers: z.array(z.string().min(1)).default([]),
+    human: z.boolean().default(false)
+  }).refine(value => value.human || value.reviewers.length > 0, 'Choose at least one approval requirement').optional(),
   provider: z.string().min(1),
   model: z.string().min(1),
   parameters: agentParametersSchema.optional(),
